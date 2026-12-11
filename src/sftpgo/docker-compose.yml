@@ -1,0 +1,150 @@
+version: "3.8"
+
+services:
+  __APP_ID__:
+    # SFTPGo file sharing server,
+    # packaged unmodified from
+    # the official drakkan/sftpgo
+    # Docker Hub image,
+    # version-pinned to the
+    # v2.8.0 tag for amd64 and
+    # arm64, not latest. SFTPGo
+    # is AGPL-3.0 licensed (see
+    # upstream-LICENSE.txt) and
+    # the SFTPGo name is a
+    # trademark of its owner
+    # (see the .lang, disclosed
+    # in all 26 languages). One
+    # container, one published
+    # port, no external
+    # database of its own:
+    # accounts, settings and
+    # SSH host keys are in an
+    # embedded SQLite database
+    # and user files live in
+    # the TOS data folder below.
+    image: drakkan/sftpgo:v2.8.0
+    container_name: __APP_ID__
+    restart: unless-stopped
+    # Two volumes, both inside
+    # the app data folder:
+    # data/lib is the image's
+    # /var/lib/sftpgo working
+    # directory (SQLite
+    # database with accounts
+    # and password hashes, SSH
+    # host keys) and data/srv
+    # is /srv/sftpgo (user home
+    # directories under data/,
+    # backups under backups/).
+    # Privacy: these folders
+    # hold user files, account
+    # password hashes, SSH host
+    # keys and any cloud
+    # storage credentials an
+    # administrator configures,
+    # so anyone who can read
+    # them can read those; keep
+    # them private. Deleting
+    # the app data folder
+    # deletes accounts and
+    # files (disclosed in all
+    # 26 languages).
+    volumes:
+      - /Volume1/DockerAppData/__APP_ID__/data/lib:/var/lib/sftpgo
+      - /Volume1/DockerAppData/__APP_ID__/data/srv:/srv/sftpgo
+    # WebAdmin and WebClient
+    # only (8080 inside the
+    # container) at
+    # <NAS>:18495, paths
+    # /web/admin and
+    # /web/client. On first
+    # access the administrator
+    # account is created by the
+    # user at /web/admin; there
+    # is no default account or
+    # password, and it must be
+    # created immediately after
+    # installing, before anyone
+    # else on the network
+    # reaches the setup page.
+    # The traffic is plain
+    # unencrypted HTTP; trusted
+    # LAN only, never expose it
+    # to the internet without a
+    # TLS reverse proxy. This
+    # is the only published
+    # port: the SFTP listener
+    # on container port 2022
+    # and the optional FTP and
+    # WebDAV services are
+    # deliberately not
+    # published in this
+    # package, so file access
+    # is through the web client
+    # and share links (see the
+    # .lang, disclosed in all
+    # 26 languages).
+    ports:
+      - "18495:8080"
+    # Timezone and a loopback
+    # proxy bypass only. No
+    # credentials are set here:
+    # SFTPGo has no default
+    # account or password and
+    # the first administrator
+    # is created in the web UI.
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+      - no_proxy=127.0.0.1,localhost
+    # user: "1000:1000" is the
+    # upstream image's own USER
+    # (the sftpgo system user,
+    # uid/gid 1000, created in
+    # the official Dockerfile);
+    # the server runs
+    # unprivileged, no root,
+    # no privileged mode, host
+    # networking or device
+    # access is needed (8080 is
+    # above the privileged port
+    # range).
+    user: "1000:1000"
+    # Third-party connection
+    # disclosure: SFTPGo
+    # connects OUT only to
+    # storage an administrator
+    # configures per user or
+    # virtual folder, for
+    # example S3-compatible
+    # object storage, Google
+    # Cloud Storage (GCS),
+    # Azure Blob Storage or
+    # another SFTP server.
+    # Nothing is sent anywhere
+    # until such storage is
+    # configured; local files
+    # stay on the NAS. No
+    # analytics or telemetry.
+    # This is disclosed in the
+    # .lang in all 26
+    # languages.
+    # Healthcheck: the probe
+    # uses the image's own bash
+    # to HTTP-GET /healthz on
+    # the web port and require
+    # a 200 reply: exit 0 when
+    # the server serves HTTP,
+    # exit 1 when nothing
+    # listens (verified live).
+    healthcheck:
+      test: ["CMD", "/bin/bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080; printf 'GET /healthz HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3; IFS= read -r line <&3; case \"$$line\" in *' 200 '*) exit 0;; *) exit 1;; esac"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+x-app-meta:
+  web:
+    port: 18495
+    protocol: http
